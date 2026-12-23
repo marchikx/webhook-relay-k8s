@@ -1,0 +1,30 @@
+# Runs before every install and upgrade. If it fails, the running pods are not touched.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate
+  labels: {{- include "relay.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 120
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {{- include "relay.podSecurity" . | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "relay.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [node, app/migrate.mjs]
+          securityContext: {{- include "relay.containerSecurity" . | nindent 12 }}
+          envFrom:
+            - secretRef: { name: {{ required "existingSecret is required" .Values.existingSecret }} }
+          resources: {{- toYaml .Values.resources | nindent 12 }}

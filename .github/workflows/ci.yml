@@ -1,0 +1,29 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint the chart
+        run: helm lint chart --strict --set targetUrl=http://receiver/hook --set existingSecret=relay
+      - name: Build the image
+        run: docker build -t webhook-relay:ci .
+      - name: Create a temporary cluster
+        run: kind create cluster --wait 120s && kind load docker-image webhook-relay:ci
+      - name: Install and break it three ways
+        run: bash ci/e2e.sh
+      - name: State of the cluster after a failure
+        if: failure()
+        run: |
+          kubectl get pods,jobs -o wide
+          kubectl get events --sort-by=.lastTimestamp | tail -40
+          kubectl logs -l app.kubernetes.io/component=server --tail=40 --prefix
+          kubectl logs -l app.kubernetes.io/component=migrate --tail=20 --prefix

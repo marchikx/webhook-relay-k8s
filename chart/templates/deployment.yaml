@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "relay.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }   # a bad release never removes a working pod
+  selector:
+    matchLabels: {{- include "relay.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "relay.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext: {{- include "relay.podSecurity" . | nindent 8 }}
+      containers:
+        - name: relay
+          image: {{ include "relay.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext: {{- include "relay.containerSecurity" . | nindent 12 }}
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: TARGET_URL, value: {{ required "targetUrl is required" .Values.targetUrl | quote }} }
+            - { name: LEASE_MS, value: {{ int .Values.leaseMs | quote }} }
+          envFrom:
+            - secretRef: { name: {{ required "existingSecret is required" .Values.existingSecret }} }
+          readinessProbe:
+            httpGet: { path: {{ .Values.probes.readinessPath }}, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: {{ .Values.probes.livenessPath }}, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources: {{- toYaml .Values.resources | nindent 12 }}

@@ -1,0 +1,11 @@
+{
+  "name": "webhook-relay-k8s",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@xmarchik/webhook-relay": "1.1.3",
+    "pg": "^8.23.1"
+  }
+}

@@ -1,0 +1,26 @@
+replicaCount: 2
+
+image:
+  repository: webhook-relay
+  tag: ""            # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+
+# Address that receives the delivered events. Required.
+targetUrl: ""
+
+# Name of an existing Secret with the keys DATABASE_URL, HMAC_SECRET and API_TOKEN. Required.
+# The chart never creates it, so no credential ends up in values files or in Helm history.
+existingSecret: ""
+
+# How long one pod owns an event. After a crash another pod takes the event over when this runs out.
+leaseMs: 15000
+
+probes:
+  readinessPath: /readyz   # checks the database: a pod without it gets no traffic
+  livenessPath: /healthz   # does not check the database: a restart would not bring it back
+
+resources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { memory: 192Mi }
+
+terminationGracePeriodSeconds: 30

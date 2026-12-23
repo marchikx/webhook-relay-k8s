@@ -1,0 +1,50 @@
+# Postgres and a test receiver for the temporary cluster. Not part of the chart.
+apiVersion: v1
+kind: Service
+metadata: { name: postgres }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres }
+spec:
+  serviceName: postgres
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          envFrom: [{ secretRef: { name: postgres } }]
+          env: [{ name: PGDATA, value: /data/pg }]
+          readinessProbe: { exec: { command: [pg_isready, -U, relay, -h, 127.0.0.1] }, periodSeconds: 2 }
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 256Mi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: receiver }
+spec:
+  selector: { app: receiver }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: receiver }
+spec:
+  selector: { matchLabels: { app: receiver } }
+  template:
+    metadata: { labels: { app: receiver } }
+    spec:
+      containers:
+        - name: receiver
+          image: node:22-alpine
+          command: [node, /ci/receiver.mjs]
+          readinessProbe: { httpGet: { path: /stats, port: 8080 }, periodSeconds: 2 }
+          volumeMounts: [{ name: ci, mountPath: /ci }]
+      volumes: [{ name: ci, configMap: { name: ci } }]
