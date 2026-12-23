@@ -23,13 +23,21 @@ send() { # name, count
     volumes:[{name:"ci",configMap:{name:"ci"}}]}}')" > /dev/null
 }
 
+redriven=0
 wait_unique() { # expected
-  for _ in $(seq 60); do
+  for _ in $(seq 40); do
     [ "$(stat unique)" = "$1" ] && return 0
     # The real pause before a retry is 5 minutes; the test moves it to now instead of waiting.
     sql "UPDATE outbox_messages SET next_attempt_at = 0 WHERE status = 'pending'"
+    # Events that ran out of attempts wait for a person; this is the command from the runbook.
+    dead=$(sql "SELECT count(*) FROM outbox_messages WHERE status = 'dead'")
+    if [ "$dead" -gt 0 ]; then
+      kubectl exec deploy/relay -- node app/redrive.mjs --send
+      redriven=$((redriven + dead))
+    fi
     sleep 2
   done
+  sql "SELECT status, attempt_count, last_error, count(*) FROM outbox_messages GROUP BY 1, 2, 3"
   fail "expected $1 delivered events, got $(stat unique)"
 }
 
@@ -52,9 +60,10 @@ until [ "$(stat unique)" -ge 5 ]; do sleep 0.5; done
 kubectl delete "$(kubectl get pods -l "$RELAY" -o name | head -1)" --grace-period=0 --force
 at_kill=$(stat unique)
 [ "$at_kill" -lt 100 ] || fail "the pod was killed too late to prove anything"
-wait_unique 100
-note "pod killed after $at_kill of 100 events: 100 of 100 delivered, $(stat rejected) calls had been rejected, $(stat repeats) delivered twice"
 kubectl rollout status deploy/relay --timeout=60s
+wait_unique 100
+[ "$redriven" -ge 1 ] || fail "the refused event never reached the dead list"
+note "pod killed after $at_kill of 100 events: 100 of 100 delivered; the receiver answered 503 to $(stat rejected) calls, $redriven events ran out of attempts and were sent again by hand, $(stat repeats) arrived twice"
 
 # 2. A release that never becomes ready.
 before=$(kubectl get pods -l "$RELAY" --field-selector=status.phase=Running -o name | sort)

@@ -24,6 +24,7 @@ jobs:
         if: failure()
         run: |
           kubectl get pods,jobs -o wide
+          kubectl logs send-crash --tail=5 || true
           kubectl get events --sort-by=.lastTimestamp | tail -40
           kubectl logs -l app.kubernetes.io/component=server --tail=40 --prefix
           kubectl logs -l app.kubernetes.io/component=migrate --tail=20 --prefix
