@@ -16,7 +16,7 @@ kubectl logs -l app.kubernetes.io/component=server --tail=50 --prefix
 
 **What happens by itself:** the other pod takes over the events of the dead one when their lease runs out (`leaseMs`, 15 s by default). A refused delivery is tried again after 5 minutes, then after 10, 20 and 40.
 
-**What needs you:** events that failed 5 times, or were answered with a 4xx, stop and wait. List them with the reason, fix the receiver, then send them again:
+**What needs you:** events that failed 5 times, or were answered with a 4xx other than 408 and 429, stop and wait. List them with the reason, fix the receiver, then send them again:
 
 ```bash
 kubectl exec deploy/relay -- node app/redrive.mjs          # list
